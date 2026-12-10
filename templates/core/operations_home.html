@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "تسجيل حركة — مركز تحكم الأسطول" "Log entry — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "تسجيل حركة" "Log entry" %}{% endblock %}
+{% block page_subtitle %}{% bi "سجّل العداد والوقود والمصروفات. تُحفظ كمسودة حتى تُعتمد" "Log odometer, fuel and expenses. Saved as draft until approved" %} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="cols2">
+  <section class="card pad">
+    <div class="seg" role="tablist" aria-label="Entry type">
+      <a href="?type=fuel" class="{% if entry_type == 'fuel' %}on{% endif %}">{% bi "تفويلة وقود" "Fuel fill" %}</a>
+      <a href="?type=odo" class="{% if entry_type == 'odo' %}on{% endif %}">{% bi "قراءة عداد" "Odometer reading" %}</a>
+      <a href="?type=exp" class="{% if entry_type == 'exp' %}on{% endif %}">{% bi "مصروف" "Expense" %}</a>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" id="entry-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="entry_type" value="{{ entry_type }}">
+
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'note' or field.name == 'attachment' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {% if field.name == 'attachment' %}
+            <div class="file-picker">
+              <label class="btn" for="{{ field.id_for_label }}">{% bi "اختر ملفاً" "Choose file" %}</label>
+              <span class="file-name" id="entry-file-name">{% bi "لم يتم اختيار ملف" "No file chosen" %}</span>
+              <input id="{{ field.id_for_label }}" type="file" name="{{ field.html_name }}" accept="image/*,.pdf" hidden>
+            </div>
+          {% else %}
+            {{ field }}
+          {% endif %}
+          {% if field.errors %}
+            <small style="color: var(--red);">{{ field.errors.0 }}</small>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ كمسودة" "Save as draft" %}</button>
+        <a href="?type={{ entry_type }}" class="btn">{% bi "مسح الحقول" "Clear fields" %}</a>
+      </div>
+    </form>
+    <datalist id="vendor-list">
+      {% for v in vendor_suggestions %}
+        <option value="{{ v }}">
+      {% endfor %}
+    </datalist>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 8px;">{% bi "فحوصات قبل الحفظ" "Checks before saving" %}</h2>
+    <div id="chk">
+      <div class="chk" id="chk-truck"><i class="z">•</i><span>{% bi "اختيار الشاحنة والحقول المطلوبة" "Truck & required fields selected" %}</span></div>
+      {% if entry_type != 'exp' %}
+      <div class="chk" id="chk-odo"><i class="z">•</i><span>{% bi "قراءة العداد مُدخلة (لا تقل عن آخر قراءة معتمدة)" "Odometer entered (not below last approved)" %}</span></div>
+      {% endif %}
+      {% if entry_type == 'fuel' %}
+      <div class="chk" id="chk-fuel"><i class="z">•</i><span>{% bi "كمية الوقود ضمن سعة خزان الشاحنة" "Fuel liters within tank capacity" %}</span></div>
+      {% endif %}
+      <div class="chk" id="chk-doc"><i class="z">•</i><span>{% bi "مستند مرفق (صورة العداد أو الفاتورة — اختياري)" "Document attached (optional)" %}</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  (function () {
+    var finp = document.getElementById("id_attachment");
+    var fname = document.getElementById("entry-file-name");
+    if (finp && fname) {
+      finp.addEventListener("change", function () {
+        fname.textContent = finp.files.length ? finp.files[0].name : "{% bi 'لم يتم اختيار ملف' 'No file chosen' %}";
+        setState("chk-doc", finp.files.length > 0);
+      });
+    }
+    function setState(id, ok) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      var icon = el.querySelector("i");
+      if (ok === null) { icon.className = "z"; icon.textContent = "•"; }
+      else if (ok) { icon.className = "y"; icon.textContent = "✓"; }
+      else { icon.className = "n"; icon.textContent = "✕"; }
+    }
+    var form = document.getElementById("entry-form");
+    if (form) {
+      form.addEventListener("input", function () {
+        var trk = document.getElementById("id_truck");
+        var amt = document.getElementById("id_amount");
+        var odo = document.getElementById("id_odometer_km");
+        var lit = document.getElementById("id_liters");
+        var reqOk = trk && trk.value !== "" && (!amt || Number(amt.value) > 0);
+        setState("chk-truck", trk && trk.value ? reqOk : null);
+        if (odo) setState("chk-odo", odo.value ? Number(odo.value) > 0 : null);
+        if (lit) setState("chk-fuel", lit.value ? (Number(lit.value) > 0 && Number(lit.value) <= 600) : null);
+      });
+    }
+  })();
+</script>
+
+{% if entry_type == 'exp' %}
+<script>
+  (function () {
+    var dept = document.getElementById("id_department");
+    var sub = document.getElementById("id_sub_category");
+    var bucket = document.getElementById("id_cost_bucket");
+    var dir = document.getElementById("id_entry_direction");
+    if (!dept || !sub || !bucket || !dir) return;
+
+    var DEPT_SUBS = {
+      warehouse: ["warehouse_issue", "warehouse_return", "warehouse_ops"],
+      operations: ["ops_routes", "ops_expenses"],
+      supervision: ["sup_prep", "sup_status", "sup_rescue"],
+      maintenance: ["maint_tires", "maint_periodic", "maint_oil"],
+      licensing: ["lic_renewal"]
+    };
+    var allOptions = Array.prototype.slice.call(sub.options).map(function (o) {
+      return { value: o.value, text: o.text };
+    });
+
+    function filterSubCategories() {
+      var allowed = DEPT_SUBS[dept.value] || [];
+      var prev = sub.value;
+      sub.innerHTML = "";
+      allOptions.forEach(function (opt) {
+        if (allowed.indexOf(opt.value) !== -1) {
+          var el = document.createElement("option");
+          el.value = opt.value;
+          el.textContent = opt.text;
+          if (opt.value === prev) el.selected = true;
+          sub.appendChild(el);
+        }
+      });
+    }
+
+    function syncMapping() {
+      var d = dept.value;
+      var s = sub.value;
+      if (d === "licensing") {
+        bucket.value = "licensing";
+        dir.value = "expense";
+      } else if (d === "maintenance") {
+        bucket.value = "maintenance";
+        dir.value = "expense";
+      } else if (d === "warehouse") {
+        if (s === "warehouse_return") {
+          bucket.value = "maintenance";
+          dir.value = "return";
+        } else if (s === "warehouse_ops") {
+          bucket.value = "oc_transport";
+          dir.value = "expense";
+        } else {
+          bucket.value = "maintenance";
+          dir.value = "expense";
+        }
+      } else if (d === "operations" || d === "supervision") {
+        if (bucket.value === "maintenance" || bucket.value === "licensing") {
+          bucket.value = "oc_transport";
+        }
+        dir.value = "expense";
+      }
+    }
+
+    dept.addEventListener("change", function () {
+      filterSubCategories();
+      syncMapping();
+      syncVendorLabel();
+    });
+    sub.addEventListener("change", syncMapping);
+    function syncVendorLabel() {
+      var vLbl = document.querySelector('label[for="id_vendor_name"]');
+      var vInp = document.getElementById("id_vendor_name");
+      if (!vLbl || !vInp) return;
+      if (dept.value === "maintenance") {
+        vLbl.textContent = "اسم الورشة / مركز الخدمة (اختياري)";
+        vInp.placeholder = "مثال: ورشة النصر";
+      } else {
+        vLbl.textContent = "الجهة / المورد (اختياري)";
+        vInp.placeholder = "اختياري";
+      }
+    }
+    filterSubCategories();
+    syncMapping();
+    syncVendorLabel();
+  })();
+</script>
+{% else %}
+<script>
+  (function () {
+    var vLbl = document.querySelector('label[for="id_vendor_name"]');
+    var vInp = document.getElementById("id_vendor_name");
+    if (vLbl && vInp) {
+      vLbl.textContent = "اسم المحطة (اختياري)";
+      vInp.placeholder = "مثال: محطة التعاون";
+    }
+  })();
+</script>
+{% endif %}
+{% endblock %}

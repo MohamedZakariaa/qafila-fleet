@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load static ui_i18n %}
+
+{% block title %}{% bi "تسجيل الدخول — مركز تحكم الأسطول" "Sign in — Fleet Control Center" %}{% endblock %}
+
+{% block auth_content %}
+<div class="auth-page">
+  <div class="card auth-card">
+    <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
+      <form method="post" action="{% url 'core:toggle_language' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <button type="submit" class="btn" aria-label="Language">{% bi "English" "العربية" %}</button>
+      </form>
+    </div>
+
+    <div class="auth-head" style="flex-direction: column; align-items: flex-start;">
+      {% if ui_lang == 'en' %}
+        <img src="{% static 'img/logo-en.svg' %}" alt="Fleet Control Center" class="brand-logo logo-light">
+        <img src="{% static 'img/logo-en-dark.svg' %}" alt="Fleet Control Center" class="brand-logo logo-dark">
+      {% else %}
+        <img src="{% static 'img/logo-ar.svg' %}" alt="مركز تحكم الأسطول" class="brand-logo logo-light">
+        <img src="{% static 'img/logo-ar-dark.svg' %}" alt="مركز تحكم الأسطول" class="brand-logo logo-dark">
+      {% endif %}
+      <div>
+        <h1 style="font-size: 18px; margin-top: 6px;">{% bi "تسجيل الدخول" "Sign in" %}</h1>
+      </div>
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="alert-error" role="alert">
+        {% for err in form.non_field_errors %}
+          <div>{{ err }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="fl" style="margin-bottom: 12px;">
+        <label for="{{ form.username.id_for_label }}">{% bi "اسم المستخدم" "Username" %}</label>
+        {{ form.username }}
+        {% if form.username.errors %}
+          <div class="alert-error">{{ form.username.errors }}</div>
+        {% endif %}
+      </div>
+
+      <div class="fl" style="margin-bottom: 18px;">
+        <label for="{{ form.password.id_for_label }}">{% bi "كلمة المرور" "Password" %}</label>
+        {{ form.password }}
+        {% if form.password.errors %}
+          <div class="alert-error">{{ form.password.errors }}</div>
+        {% endif %}
+      </div>
+
+      <button type="submit" class="btn pri" style="width: 100%; padding: 10px 14px; font-size: 14px;">
+        {% bi "دخول إلى النظام" "Sign in" %}
+      </button>
+    </form>
+  </div>
+</div>
+{% endblock %}

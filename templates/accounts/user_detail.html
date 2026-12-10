@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{{ target_user.username }} — {% bi "تعديل المستخدم" "Edit User" %}{% endblock %}
+{% block page_title %}{% bi "تعديل بيانات المستخدم:" "Edit User:" %} <bdi class="num">{{ target_user.username }}</bdi>{% endblock %}
+{% block page_subtitle %}{{ target_user.full_name_ar|default:target_user.username }} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="cols2">
+  <section class="card pad">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h2>{% bi "الصلاحيات وبيانات الدخول" "Role & Credentials" %}</h2>
+      <a href="{% url 'accounts:users' %}" class="btn">{% bi "عودة للمستخدمين" "Back to Users" %}</a>
+    </div>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'password' or field.name == 'is_active' or field.name == 'full_name_ar' %}full{% endif %}">
+          {% if field.name == 'is_active' %}
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer;">
+              {{ field }}
+              <span>{{ field.label }}</span>
+            </label>
+          {% else %}
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+          {% endif %}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ التعديلات" "Save changes" %}</button>
+        <a href="{% url 'accounts:users' %}" class="btn">{% bi "إلغاء" "Cancel" %}</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 10px;">{% bi "ملخص الحساب" "Account Summary" %}</h2>
+    <div class="dk">
+      <div>
+        <small>{% bi "اسم المستخدم" "Username" %}</small>
+        <b class="num">{{ target_user.username }}</b>
+      </div>
+      <div>
+        <small>{% bi "الدور الحالي" "Current Role" %}</small>
+        <b>{{ target_user.get_role_display }}</b>
+      </div>
+      <div>
+        <small>{% bi "الحالة" "Status" %}</small>
+        <span class="pill {% if target_user.is_active %}ok{% else %}bad{% endif %}">
+          {% if target_user.is_active %}{% bi "نشط" "Active" %}{% else %}{% bi "موقوف" "Inactive" %}{% endif %}
+        </span>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

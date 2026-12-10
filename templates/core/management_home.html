@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "نظرة عامة — مركز تحكم الأسطول" "Overview — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "نظرة عامة" "Overview" %}{% endblock %}
+{% block page_subtitle %}{% bi "ملخص يومي مبني على المستندات المعتمدة" "Daily document-based summary" %} · {{ kpi.start_date|ar_date:ui_lang }} — {{ kpi.end_date|ar_date:ui_lang }}{% endblock %}
+{% block export_button %}<a href="{% url 'core:management_export' %}" class="btn pri">⬇ {% bi "تصدير" "Export" %} <bdi>Excel</bdi></a>{% endblock %}
+
+{% block content %}
+<div class="card period-bar">
+  <div class="preset-group" role="group" aria-label="{% bi 'الفترة الزمنية' 'Period' %}">
+    <a href="?preset=today" class="preset-pill {% if active_preset == 'today' %}on{% endif %}">{% bi "اليوم" "Today" %}</a>
+    <a href="?preset=week" class="preset-pill {% if active_preset == 'week' %}on{% endif %}">{% bi "الأسبوع" "Week" %}</a>
+    <a href="?preset=month" class="preset-pill {% if active_preset == 'month' %}on{% endif %}">{% bi "الشهر" "Month" %}</a>
+  </div>
+
+  <form method="get" class="period-dates">
+    <input type="date" name="start_date" value="{{ kpi.start_date|date:'Y-m-d' }}" aria-label="{% bi 'من تاريخ' 'From date' %}">
+    <span class="mut">—</span>
+    <input type="date" name="end_date" value="{{ kpi.end_date|date:'Y-m-d' }}" aria-label="{% bi 'إلى تاريخ' 'To date' %}">
+    <button type="submit" class="btn pri">{% bi "تطبيق" "Apply" %}</button>
+  </form>
+</div>
+
+<div class="kpis">
+  <div class="card kpi {% if kpi.fleet_km_per_liter == None %}{% elif kpi.fleet_fuel_breach %}r{% else %}g{% endif %}">
+    <span>{% bi "كفاءة الوقود (كم/لتر)" "Fuel Efficiency (km/L)" %}</span>
+    <strong class="num">{% if kpi.fleet_km_per_liter != None %}{{ kpi.fleet_km_per_liter|fmt_dec }}{% else %}—{% endif %}</strong>
+    <em>
+      {% if kpi.fleet_km_per_liter != None %}
+        {% bi "الحد الأدنى:" "Min target:" %} <bdi class="num">{{ kpi.thresholds.min_fuel_km_per_liter|fmt_dec }}</bdi> {% bi "كم/لتر" "km/L" %}
+      {% else %}
+        {% bi "بيانات عداد غير مكتملة" "Incomplete odometer data" %}
+      {% endif %}
+    </em>
+  </div>
+
+  <div class="card kpi {% if kpi.fleet_maint_per_km == None %}{% elif kpi.fleet_maint_km_breach %}r{% else %}g{% endif %}">
+    <span>{% bi "تكلفة الصيانة (ج/كم)" "Maintenance Cost (EGP/km)" %}</span>
+    <strong class="num">{% if kpi.fleet_maint_per_km != None %}{{ kpi.fleet_maint_per_km|fmt_dec }}{% else %}—{% endif %}</strong>
+    <em>
+      {% if kpi.fleet_maint_per_km != None %}
+        {% bi "الحد الأقصى:" "Max limit:" %} <bdi class="num">{{ kpi.thresholds.max_maintenance_cost_per_km|fmt_dec }}</bdi> {% bi "ج/كم" "EGP/km" %}
+      {% else %}
+        {% bi "بيانات عداد غير مكتملة" "Incomplete odometer data" %}
+      {% endif %}
+    </em>
+  </div>
+
+  <div class="card kpi {% if total_alerts > 0 %}r{% endif %}">
+    <span>{% bi "حالات تحتاج تدخلًا" "Cases needing action" %}</span>
+    <strong class="num">{{ total_alerts|fmt_int }}</strong>
+    <em>
+      {% if total_alerts > 0 %}
+        <bdi class="num">{{ kpi.alerts|length }}</bdi> {% bi "تنبيه مؤشرات" "KPI alerts" %} · <bdi class="num">{{ overdue_maint }}</bdi> {% bi "صيانة متأخرة" "overdue" %}
+      {% else %}
+        {% bi "لا توجد تنبيهات مفتوحة" "No open alerts" %}
+      {% endif %}
+    </em>
+  </div>
+
+  <div class="card kpi {% if pending_count > 0 %}a{% endif %}">
+    <span>{% bi "حركات بانتظار الاعتماد" "Entries awaiting approval" %}</span>
+    <strong class="num">{{ pending_count|fmt_int }}</strong>
+    <em>{% bi "إجمالي الشاحنات:" "Total trucks:" %} <bdi class="num">{{ trucks|length|fmt_int }}</bdi></em>
+  </div>
+</div>
+
+<section class="card pad" style="margin-bottom: 14px;">
+  <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+    <div>
+      <h2>{% bi "شلال الربحية ونسب التحكم" "P&L Waterfall & Ratio Controls" %}</h2>
+      <small class="mut">{% bi "محسوب على الحركات المعتمدة فقط بعد خصم المرتجعات — هامش نقدي تشغيلي" "Computed from approved events only net of returns — cash-basis margin" %}</small>
+    </div>
+    {% if not kpi.pnl.has_revenue %}
+      <span class="pill warn">{% bi "لا يوجد إيراد مسجل للفترة" "No revenue recorded for period" %}</span>
+    {% endif %}
+  </div>
+
+  <div class="wf">
+    <div class="wf-row">
+      <div class="wf-label">{% bi "الإيراد الكلي" "Total Revenue" %}<small>{% bi "نقطة البداية" "Top-line" %}</small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.revenue > 0 %}pos{% else %}zero{% endif %}" style="width: {{ kpi.pnl.w_revenue|css_pct }}%;"></div></div>
+      <div class="wf-val"><span class="num">{{ kpi.pnl.revenue|fmt_dec }}</span> <small>{% bi "ج.م" "EGP" %}</small></div>
+    </div>
+
+    <div class="wf-row">
+      <div class="wf-label">− {% bi "تكلفة التشغيل" "Operating Cost" %}<small>{% bi "وقود ومرتبات وحركة" "Fuel, salaries & ops" %}</small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.oc <= 0 %}zero{% elif kpi.pnl.oc_breach %}bad{% else %}neg{% endif %}" style="width: {{ kpi.pnl.w_oc|css_pct }}%;"></div></div>
+      <div class="wf-val">
+        <span class="num">{{ kpi.pnl.oc|fmt_dec }}</span>
+        {% if kpi.pnl.oc_pct != None %}
+          <span class="pill {% if kpi.pnl.oc_breach %}bad{% else %}ok{% endif %} num">{{ kpi.pnl.oc_pct|fmt_dec }}% / {{ kpi.thresholds.max_oc_pct_of_revenue|fmt_dec }}%</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="wf-row">
+      <div class="wf-label">= {% bi "مجمل الربح" "Gross Profit" %}<small>{% bi "بعد تكلفة التشغيل" "After OC" %}</small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.gross_profit > 0 %}sub{% else %}zero{% endif %}" style="width: {{ kpi.pnl.w_gross|css_pct }}%;"></div></div>
+      <div class="wf-val"><span class="num">{{ kpi.pnl.gross_profit|fmt_dec }}</span> <small>{% bi "ج.م" "EGP" %}</small></div>
+    </div>
+
+    <div class="wf-row">
+      <div class="wf-label">− {% bi "التراخيص" "Licensing" %}<small>{% bi "إدارة التراخيص" "Licensing dept" %}</small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.licensing <= 0 %}zero{% elif kpi.pnl.licensing_breach %}bad{% else %}neg{% endif %}" style="width: {{ kpi.pnl.w_licensing|css_pct }}%;"></div></div>
+      <div class="wf-val">
+        <span class="num">{{ kpi.pnl.licensing|fmt_dec }}</span>
+        {% if kpi.pnl.licensing_pct != None %}
+          <span class="pill {% if kpi.pnl.licensing_breach %}bad{% else %}ok{% endif %} num">{{ kpi.pnl.licensing_pct|fmt_dec }}% / {{ kpi.thresholds.max_licensing_pct_of_revenue|fmt_dec }}%</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="wf-row">
+      <div class="wf-label">− {% bi "الصيانة والمخازن" "Maintenance & Warehouse" %}<small>{% bi "صافي بعد المرتجعات" "Net after returns" %}</small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.maintenance <= 0 %}zero{% elif kpi.pnl.maintenance_breach %}bad{% else %}neg{% endif %}" style="width: {{ kpi.pnl.w_maintenance|css_pct }}%;"></div></div>
+      <div class="wf-val">
+        <span class="num">{{ kpi.pnl.maintenance|fmt_dec }}</span>
+        {% if kpi.pnl.maintenance_pct != None %}
+          <span class="pill {% if kpi.pnl.maintenance_breach %}bad{% else %}ok{% endif %} num">{{ kpi.pnl.maintenance_pct|fmt_dec }}% / {{ kpi.thresholds.max_maintenance_pct_of_revenue|fmt_dec }}%</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="wf-row" style="padding-top: 8px; border-top: 1px dashed var(--line);">
+      <div class="wf-label">= {% bi "صافي الربح" "Net Profit" %}<small>{% bi "الحد الأدنى المستهدف" "Min target" %}: <bdi class="num">{{ kpi.thresholds.min_net_profit_pct|fmt_dec }}%</bdi></small></div>
+      <div class="wf-track"><div class="wf-fill {% if kpi.pnl.net_profit <= 0 %}zero{% elif kpi.pnl.net_profit_breach %}bad{% else %}pos{% endif %}" style="width: {{ kpi.pnl.w_net|css_pct }}%;"></div></div>
+      <div class="wf-val">
+        <span class="num">{{ kpi.pnl.net_profit|fmt_dec }}</span>
+        {% if kpi.pnl.net_profit_pct != None %}
+          <span class="pill {% if kpi.pnl.net_profit_breach %}bad{% else %}ok{% endif %} num">{{ kpi.pnl.net_profit_pct|fmt_dec }}%</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card lane">
+  <div class="h">
+    <h2>{% bi "حالة الأسطول الآن" "Fleet status now" %}</h2>
+    <small>{% bi "ملخص يومي مبني على المستندات لوضع الشاحنات ومواعيد الصيانة" "Daily document-based truck status and service schedule" %}</small>
+  </div>
+
+  {% if trucks %}
+  <div class="road">
+    {% for truck in trucks|slice:":6" %}
+    <a href="{% url 'fleet:detail' truck.pk %}" class="tile {{ truck.computed_status }} {% if forloop.first %}sel{% endif %}">
+      <b class="num">{{ truck.code }}</b>
+      <small>{{ truck.driver.name|default:truck.plate_number }}</small>
+      <div class="eff">
+        {% if truck.remaining_service_km != None %}
+          {% bi "المتبقي للصيانة" "Service left" %}
+          <span class="d num">{{ truck.remaining_service_km|fmt_int }} {% bi "كم" "km" %}</span>
+        {% else %}
+          {% bi "مقطورة" "Trailer" %}
+        {% endif %}
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="detail">
+    <div>
+      <b>{{ request.tenant.name }}</b>
+      <small>{% bi "حد السولار:" "Fuel min:" %} <bdi class="num">{{ kpi.thresholds.min_fuel_km_per_liter|fmt_dec }}</bdi> {% bi "كم/لتر" "km/L" %} | {% bi "حد الصيانة:" "Maint max:" %} <bdi class="num">{{ kpi.thresholds.max_maintenance_cost_per_km|fmt_dec }}</bdi> {% bi "ج/كم" "EGP/km" %}</small>
+    </div>
+    <div>
+      <small>{% bi "حد اعتماد المصروف" "Large expense limit" %}</small>
+      <b class="num">{{ company_settings.large_expense_approval_limit|fmt_int }}</b>
+    </div>
+    <div>
+      <small>{% bi "حركات بانتظار المراجعة" "Pending entries" %}</small>
+      <b class="num">{{ pending_count|fmt_int }}</b>
+    </div>
+    <div>
+      <small>{% bi "إجمالي الشاحنات" "Total trucks" %}</small>
+      <b class="num">{{ trucks|length|fmt_int }}</b>
+    </div>
+    <a href="{% url 'operations:review' %}" class="btn pri">{% bi "المراجعة والاعتماد" "Review & approval" %}</a>
+    <a href="{% url 'operations:revenue' %}" class="btn">{% bi "إدخال الإيرادات" "Revenue entry" %}</a>
+  </div>
+  {% else %}
+  <div class="empty-fleet">
+    <div>
+      <b>{% bi "لا توجد شاحنات مسجلة بعد" "No trucks registered yet" %}</b>
+      <div class="mut">{% bi "ابدأ بإضافة أول شاحنة أو استيراد الأسطول من ملف Excel، أو شغّل البيانات التجريبية للمعاينة." "Add your first truck, import from Excel, or load sample demo data." %}</div>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <a href="{% url 'fleet:list' %}" class="btn pri">{% bi "إضافة أول شاحنة" "Add first truck" %}</a>
+      <form method="post" action="{% url 'core:load_demo' %}" style="display: inline;">
+        {% csrf_token %}
+        <button type="submit" class="btn">{% bi "تشغيل بيانات تجريبية" "Load demo data" %}</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+<div class="cols">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "الأولويات — مركز الإجراءات" "Priorities — Action Center" %}</h2>
+      <small>{% bi "تجاوزات مؤشرات الأداء والأولويات اليومية" "KPI breaches and daily action items" %}</small>
+    </div>
+    <div>
+      {% for alert in kpi.alerts %}
+      <div class="row">
+        <span class="sev {% if alert.severity == 'CRITICAL' or alert.severity == 'HIGH' %}hi{% endif %}"></span>
+        <div>
+          <b>{{ alert.title }}</b>
+          <small>{{ alert.detail }}</small>
+        </div>
+        {% if alert.url_arg %}
+          <a href="{% url alert.url_name alert.url_arg %}" class="btn pri">{% bi "مراجعة" "Inspect" %}</a>
+        {% else %}
+          <a href="{% url alert.url_name %}" class="btn pri">{% bi "مراجعة" "Inspect" %}</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      {% if pending_count > 0 %}
+      <div class="row">
+        <span class="sev hi"></span>
+        <div>
+          <b>{% bi "توجد" "There are" %} <bdi class="num">{{ pending_count|fmt_int }}</bdi> {% bi "حركة بانتظار المراجعة والاعتماد" "entries awaiting review" %}</b>
+          <small>{% bi "راجع المستندات والعدادات قبل الاعتماد" "Check documents and odometer before approving" %}</small>
+        </div>
+        <a href="{% url 'operations:review' %}" class="btn pri">{% bi "افتح المراجعة" "Open review" %}</a>
+      </div>
+      {% endif %}
+
+      {% if overdue_maint > 0 %}
+      <div class="row">
+        <span class="sev hi"></span>
+        <div>
+          <b>{% bi "توجد" "There are" %} <bdi class="num">{{ overdue_maint|fmt_int }}</bdi> {% bi "شاحنة متأخرة عن موعد الصيانة" "trucks overdue for service" %}</b>
+          <small>{% bi "تجاوزت قراءة العداد المحددة للصيانة الدورية" "Exceeded scheduled service odometer" %}</small>
+        </div>
+        <a href="{% url 'maintenance:list' %}" class="btn pri">{% bi "افتح الصيانة" "Open maintenance" %}</a>
+      </div>
+      {% endif %}
+
+      {% if not kpi.alerts and pending_count == 0 and overdue_maint == 0 %}
+      <div class="row">
+        <span class="sev ok"></span>
+        <div>
+          <b>{% bi "لا توجد تنبيهات عاجلة حالياً" "No urgent alerts right now" %}</b>
+          <small>{% bi "جميع المؤشرات المعتمدة ضمن الحدود المستهدفة" "All approved KPIs are within target thresholds" %}</small>
+        </div>
+        <a href="{% url 'fleet:list' %}" class="btn">{% bi "إدارة الشاحنات" "Manage trucks" %}</a>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card" style="padding-bottom: 8px;">
+    <div class="h">
+      <h2>{% bi "توزيع المصروفات على الإدارات الخمس" "5-Department Spend Breakdown" %}</h2>
+      <small>{% bi "صافي المنصرف المعتمد بعد خصم مرتجعات المخازن" "Net approved spend after warehouse returns" %}</small>
+    </div>
+    <div>
+      {% for dept in kpi.departments %}
+      <div class="mrow">
+        <div>
+          <b>{{ dept.label }}</b>
+          <span class="num">{{ dept.amount|fmt_dec }} {% bi "ج.م" "EGP" %} ({{ dept.share_pct|fmt_dec }}%)</span>
+        </div>
+        <div class="bar {% if dept.amount <= 0 %}zero{% endif %}">
+          <u style="width: {{ dept.share_pct|css_pct }}%;"></u>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

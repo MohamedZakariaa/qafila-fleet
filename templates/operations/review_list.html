@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "المراجعة والاعتماد — مركز تحكم الأسطول" "Review & Approval — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "المراجعة والاعتماد" "Review & approval" %}{% endblock %}
+{% block page_subtitle %}{% bi "راجع الحركات والمستندات قبل اعتمادها أو عكسها" "Check entries and documents before approving or reversing" %} — {{ request.tenant.name }}{% endblock %}
+{% block export_button %}<a href="{% url 'operations:review_export' %}" class="btn pri">⬇ {% bi "تصدير" "Export" %} <bdi>Excel</bdi></a>{% endblock %}
+
+{% block content %}
+<section class="card" style="padding-bottom: 6px;">
+  <form method="get" class="tools">
+    <input type="search" name="q" value="{{ q }}" placeholder="{% bi 'ابحث بكود الشاحنة أو المحطة / الورشة' 'Search by truck code or vendor' %}" aria-label="Search">
+    <select name="status" onchange="this.form.submit()">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{% bi "كل الحركات" "All entries" %}</option>
+      <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>{% bi "بانتظار المراجعة" "Pending only" %}</option>
+      <option value="done" {% if status_filter == 'done' %}selected{% endif %}>{% bi "تمت مراجعتها" "Reviewed" %}</option>
+    </select>
+    <button type="submit" class="btn pri">{% bi "بحث" "Search" %}</button>
+  </form>
+
+  <div class="tw">
+    <table>
+      <thead>
+        <tr>
+          <th>{% bi "الرقم" "ID" %}</th>
+          <th>{% bi "الشاحنة" "Truck" %}</th>
+          <th>{% bi "النوع" "Type" %}</th>
+          <th>{% bi "التاريخ" "Date" %}</th>
+          <th>{% bi "القيمة" "Value" %}</th>
+          <th>{% bi "المحطة / الورشة" "Station / Vendor" %}</th>
+          <th>{% bi "المستند" "Document" %}</th>
+          <th>{% bi "الحالة" "Status" %}</th>
+          <th>{% bi "الإجراء" "Action" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td class="num">#{{ e.id }}</td>
+          <td><b class="num">{{ e.truck.code }}</b></td>
+          <td>{{ e.type_label }}</td>
+          <td>{{ e.date|ar_date:ui_lang }}</td>
+          <td>{{ e.value_label }}</td>
+          <td>{{ e.vendor_name|default:"—" }}</td>
+          <td>
+            {% if e.has_doc %}
+              <span class="pill ok">{% bi "مرفق" "Attached" %}</span>
+            {% else %}
+              <span class="pill warn">{% bi "بدون مرفق" "Missing" %}</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="pill {% if e.status == 'draft' %}warn{% elif e.status == 'approved' %}ok{% else %}bad{% endif %}">
+              {{ e.status_label }}
+            </span>
+          </td>
+          <td>
+            {% if e.status == 'draft' %}
+              <form method="post" style="display: inline-flex; gap: 6px; align-items: center;">
+                {% csrf_token %}
+                <input type="hidden" name="entry_type" value="{{ e.type_key }}">
+                <input type="hidden" name="entry_id" value="{{ e.id }}">
+                <button type="submit" name="action" value="approve" class="btn pri">{% bi "اعتماد" "Approve" %}</button>
+                <button type="submit" name="action" value="reverse" class="btn dng">{% bi "رفض" "Reject" %}</button>
+              </form>
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="9" class="mut" style="padding: 20px 18px; white-space: normal;">
+            {% bi "لا توجد حركات مسجلة حتى الآن." "No entries logged yet." %}
+            <a href="{% url 'core:operations_home' %}" class="btn pri" style="margin-inline-start: 10px;">+ {% bi "سجّل أول حركة" "Log first entry" %}</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

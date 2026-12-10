@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "المستخدمون والصلاحيات — مركز تحكم الأسطول" "Users & Roles — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "المستخدمون والصلاحيات" "Users & Roles" %}{% endblock %}
+{% block page_subtitle %}{% bi "إدارة فريق العمل والأدوار الوظيفية لشركة" "Manage team members and RBAC roles for" %} {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="cols2">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "فريق العمل الحالي" "Team Members" %}</h2>
+      <small>{% bi "يمكنك تعديل الدور أو اسم المستخدم أو كلمة المرور أو إيقاف الحساب وإعادة تفعيله" "Edit role, username, password, or deactivate/reactivate access" %}</small>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>{% bi "اسم المستخدم" "Username" %}</th>
+            <th>{% bi "الاسم" "Full Name" %}</th>
+            <th>{% bi "الدور الوظيفي" "Role" %}</th>
+            <th>{% bi "الحالة" "Status" %}</th>
+            <th>{% bi "إجراء" "Action" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in users %}
+          <tr>
+            <td class="num"><b>{{ u.username }}</b></td>
+            <td>{{ u.full_name_ar|default:"—" }}</td>
+            <td><span class="pill {% if u.is_owner %}ok{% elif u.is_reviewer %}warn{% endif %}">{{ u.get_role_display }}</span></td>
+            <td>
+              <span class="pill {% if u.is_active %}ok{% else %}bad{% endif %}">
+                {% if u.is_active %}{% bi "نشط" "Active" %}{% else %}{% bi "موقوف" "Inactive" %}{% endif %}
+              </span>
+            </td>
+            <td style="display: flex; gap: 6px; align-items: center;">
+              <a href="{% url 'accounts:user_detail' u.pk %}" class="btn">{% bi "تعديل" "Edit" %}</a>
+              {% if u.pk != user.pk %}
+              <form method="post" style="display: inline;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_active">
+                <input type="hidden" name="user_id" value="{{ u.pk }}">
+                {% if u.is_active %}
+                  <button type="submit" class="btn dng">{% bi "إيقاف" "Deactivate" %}</button>
+                {% else %}
+                  <button type="submit" class="btn pri">{% bi "تفعيل" "Activate" %}</button>
+                {% endif %}
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 12px;">{% bi "إضافة مستخدم جديد" "Add Team Member" %}</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'full_name_ar' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "إنشاء الحساب" "Create User" %}</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: fleet_test
+          POSTGRES_USER: fleet_user
+          POSTGRES_PASSWORD: fleet_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Ruff lint & format check
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Run pytest (Tenant Isolation, RBAC & Audit)
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.test
+          POSTGRES_DB: fleet_test
+          POSTGRES_USER: fleet_user
+          POSTGRES_PASSWORD: fleet_pass
+          POSTGRES_HOST: localhost
+          POSTGRES_PORT: "5432"
+        run: pytest

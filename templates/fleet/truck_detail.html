@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{{ truck.code }} — {% bi "تعديل بيانات الشاحنة" "Edit Truck" %}{% endblock %}
+{% block page_title %}{% bi "ملف وتعديل الشاحنة:" "Truck Details & Edit:" %} <span class="num">{{ truck.code }}</span>{% endblock %}
+{% block page_subtitle %}{{ truck.plate_number }} · {{ truck.model_name }} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="cols2">
+  <section class="card pad">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+      <h2>{% bi "تعديل بيانات الشاحنة والسائق" "Update Truck & Driver" %}</h2>
+      <a href="{% url 'fleet:list' %}" class="btn">{% bi "عودة للشاحنات" "Back to Trucks" %}</a>
+    </div>
+
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'driver' or field.name == 'model_name' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ التعديلات" "Save changes" %}</button>
+        <a href="{% url 'fleet:list' %}" class="btn">{% bi "إلغاء" "Cancel" %}</a>
+      </div>
+    </form>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 12px;">{% bi "ملخص الشاحنة الحالي" "Current Summary" %}</h2>
+    <div class="dk">
+      <div>
+        <small>{% bi "كود الشاحنة" "Truck Code" %}</small>
+        <b class="num">{{ truck.code }}</b>
+      </div>
+      <div>
+        <small>{% bi "العداد الحالي" "Current Odometer" %}</small>
+        <b class="num">{% if truck.current_odometer != None %}{{ truck.current_odometer|fmt_int }} {% bi "كم" "km" %}{% else %}—{% endif %}</b>
+      </div>
+      <div>
+        <small>{% bi "السائق الحالي" "Current Driver" %}</small>
+        <b>{{ truck.driver.name|default:"—" }}</b>
+      </div>
+      <div>
+        <small>{% bi "المتبقي للصيانة" "Remaining to Service" %}</small>
+        <b class="num">{% if truck.remaining_service_km != None %}{{ truck.remaining_service_km|fmt_int }} {% bi "كم" "km" %}{% else %}—{% endif %}</b>
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

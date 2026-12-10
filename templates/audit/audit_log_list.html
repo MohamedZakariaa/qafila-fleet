@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "سجل التدقيق — مركز تحكم الأسطول" "Audit Log — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "سجل التدقيق" "Audit Log" %}{% endblock %}
+{% block page_subtitle %}{% bi "سجل غير قابل للتعديل أو الحذف لجميع الإجراءات الحساسة" "Immutable trail of all sensitive actions" %} — {{ request.tenant.name }}{% endblock %}
+{% block export_button %}<a href="{% url 'audit:export' %}" class="btn pri">⬇ {% bi "تصدير" "Export" %} <bdi>Excel</bdi></a>{% endblock %}
+
+{% block content %}
+<section class="card" style="padding-bottom: 6px;">
+  <div class="h">
+    <h2>{% bi "أحدث الإجراءات المسجلة" "Latest recorded actions" %}</h2>
+    <small>{% bi "معزول بالكامل على مستوى الشركة" "Strictly tenant-isolated for" %} ({{ request.tenant.name }})</small>
+  </div>
+  <div class="tw">
+    <table>
+      <thead>
+        <tr>
+          <th>{% bi "التاريخ والوقت" "Timestamp" %}</th>
+          <th>{% bi "المستخدم" "Actor" %}</th>
+          <th>{% bi "الإجراء" "Action" %}</th>
+          <th>{% bi "الكيان" "Entity" %}</th>
+          <th>{% bi "التفاصيل / السبب" "Details / Reason" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td>{{ log.created_at|ar_date:ui_lang }} <bdi class="num">{{ log.created_at|date:"H:i" }}</bdi></td>
+          <td>{{ log.actor.display_name|default:"النظام" }}</td>
+          <td><span class="pill ok">{{ log.action|audit_action_label:ui_lang }}</span></td>
+          <td>{{ log.entity_type|audit_entity_label:ui_lang }} <bdi class="num">#{{ log.entity_id }}</bdi></td>
+          <td>{{ log.reason|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="5" class="mut">{% bi "لا توجد سجلات تدقيق حتى الآن." "No audit entries yet." %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

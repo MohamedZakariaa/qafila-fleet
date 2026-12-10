@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "الإيرادات — مركز تحكم الأسطول" "Revenue — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "إدخال الإيرادات" "Revenue Entry" %}{% endblock %}
+{% block page_subtitle %}{% bi "إدخال يدوي للإيرادات لحساب نسب التحكم والربحية" "Manual revenue input for P&L control ratios" %} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="cols2">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "سجلات الإيرادات" "Revenue Entries" %}</h2>
+      <small>{% bi "تُحفظ كمسودة ثم تُعتمد من المراجعة" "Saved as draft, approved in Review" %}</small>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>{% bi "الرقم" "ID" %}</th>
+            <th>{% bi "النطاق / الشاحنة" "Scope / Truck" %}</th>
+            <th>{% bi "التاريخ" "Date" %}</th>
+            <th>{% bi "القيمة (ج.م)" "Amount (EGP)" %}</th>
+            <th>{% bi "الحالة" "Status" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in revenues %}
+          <tr>
+            <td class="num">#{{ r.pk }}</td>
+            <td>{% if r.truck %}<b class="num">{{ r.truck.code }}</b>{% else %}{% bi "الأسطول بالكامل" "Whole Fleet" %}{% endif %}</td>
+            <td class="num">{{ r.entry_date|date:"Y-m-d" }}</td>
+            <td class="num">{{ r.amount }}</td>
+            <td>
+              <span class="pill {% if r.status == 'draft' %}warn{% elif r.status == 'approved' %}ok{% else %}bad{% endif %}">
+                {{ r.get_status_display }}
+              </span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="mut">{% bi "لا توجد إيرادات مسجلة بعد." "No revenue entries yet." %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 12px;">{% bi "تسجيل إيراد جديد" "Log New Revenue" %}</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'note' or field.name == 'truck' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ كمسودة" "Save as draft" %}</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

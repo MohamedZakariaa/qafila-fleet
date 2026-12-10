@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "الصيانة — مركز تحكم الأسطول" "Maintenance — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "الصيانة الدورية" "Maintenance" %}{% endblock %}
+{% block page_subtitle %}{% bi "مواعيد الصيانة حسب قراءة العداد وتسجيل الصيانات المنفذة" "Service due dates based on odometer & service logging" %} — {{ request.tenant.name }}{% endblock %}
+{% block export_button %}{% if user.can_approve %}<a href="{% url 'maintenance:export' %}" class="btn pri">⬇ {% bi "تصدير" "Export" %} <bdi>Excel</bdi></a>{% endif %}{% endblock %}
+
+{% block content %}
+<div class="kpis">
+  <div class="card kpi r">
+    <span>{% bi "متأخرة" "Overdue" %}</span>
+    <strong class="num">{{ overdue_count }}</strong>
+    <em>{% bi "تجاوزت الموعد" "past due" %}</em>
+  </div>
+  <div class="card kpi a">
+    <span>{% bi "قريبة (أقل من 1,500 كم)" "Due soon (under 1,500 km)" %}</span>
+    <strong class="num">{{ near_count }}</strong>
+    <em>{% bi "تحتاج جدولة" "needs scheduling" %}</em>
+  </div>
+  <div class="card kpi g">
+    <span>{% bi "ضمن الجدول" "On schedule" %}</span>
+    <strong class="num">{{ ok_count }}</strong>
+    <em>{% bi "حالة طبيعية" "normal" %}</em>
+  </div>
+  <div class="card kpi">
+    <span>{% bi "سجلات الصيانة" "Service records" %}</span>
+    <strong class="num">{{ recent_records|length }}</strong>
+    <em>{% bi "أحدث السجلات" "recent logs" %}</em>
+  </div>
+</div>
+
+<div class="cols2">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "جدول صيانة الشاحنات" "Truck service schedule" %}</h2>
+      <small>{% bi "مرتبة حسب المتبقي من الكيلومترات" "Sorted by remaining km" %}</small>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>{% bi "الشاحنة" "Truck" %}</th>
+            <th>{% bi "السائق" "Driver" %}</th>
+            <th>{% bi "العداد الحالي" "Current odometer" %}</th>
+            <th>{% bi "العداد عند الموعد" "Odometer at due" %}</th>
+            <th>{% bi "المتبقي (كم)" "Remaining (km)" %}</th>
+            <th>{% bi "الحالة" "Status" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for truck in trucks %}
+          <tr>
+            <td><b class="num">{{ truck.code }}</b></td>
+            <td>{{ truck.driver.name|default:"—" }}</td>
+            <td class="num">{{ truck.current_odometer|fmt_int }}</td>
+            <td class="num">{{ truck.next_service_odometer|fmt_int }}</td>
+            <td class="num">{{ truck.remaining_service_km|fmt_int }}</td>
+            <td>
+              <span class="pill {% if truck.remaining_service_km < 0 %}bad{% elif truck.remaining_service_km < 1500 %}warn{% else %}ok{% endif %}">
+                {% if truck.remaining_service_km < 0 %}{% bi "متأخرة" "Overdue" %}
+                {% elif truck.remaining_service_km < 1500 %}{% bi "قريبة" "Due soon" %}
+                {% else %}{% bi "ضمن الجدول" "On schedule" %}{% endif %}
+              </span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="mut">{% bi "لا توجد شاحنات مسجلة بعد." "No trucks registered yet." %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 12px;">{% bi "تسجيل صيانة منفذة" "Log service" %}</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <div class="fg">
+        {% for field in form %}
+        <div class="fl {% if field.name == 'note' or field.name == 'truck' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ الصيانة" "Save service" %}</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

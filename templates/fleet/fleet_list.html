@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "الشاحنات — مركز تحكم الأسطول" "Trucks — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "الشاحنات والمقطورات" "Trucks & Trailers" %}{% endblock %}
+{% block page_subtitle %}{% bi "إدارة أسطول" "Manage fleet for" %} {{ request.tenant.name }}{% endblock %}
+{% block export_button %}
+  <button type="button" class="btn pri" data-drawer="drawer-truck">+ {% bi "شاحنة / مقطورة" "Unit" %}</button>
+  <button type="button" class="btn" data-drawer="drawer-driver">+ {% bi "سائق" "Driver" %}</button>
+  <button type="button" class="btn" data-drawer="drawer-import">{% bi "استيراد" "Import" %} <bdi>Excel</bdi></button>
+  {% if user.can_approve %}<a href="{% url 'fleet:export' %}" class="btn">⬇ {% bi "تصدير" "Export" %} <bdi>Excel</bdi></a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="card" style="padding-bottom: 6px;">
+  <form method="get" class="tools" style="flex-wrap: nowrap;">
+    <input type="search" name="q" value="{{ q }}" placeholder="{% bi 'ابحث بالكود أو اللوحة أو السائق' 'Search by code, plate or driver' %}" aria-label="Search">
+    <select name="unit_type" onchange="this.form.submit()">
+      <option value="all" {% if unit_type_filter == 'all' %}selected{% endif %}>{% bi "نوع الوحدة: الكل" "Unit type: All" %}</option>
+      <option value="truck" {% if unit_type_filter == 'truck' %}selected{% endif %}>{% bi "شاحنة (جرار)" "Truck (Tractor)" %}</option>
+      <option value="trailer" {% if unit_type_filter == 'trailer' %}selected{% endif %}>{% bi "مقطورة" "Trailer" %}</option>
+    </select>
+    <select name="status" onchange="this.form.submit()">
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{% bi "كل الحالات" "All statuses" %}</option>
+      <option value="ok" {% if status_filter == 'ok' %}selected{% endif %}>{% bi "نشطة" "Active" %}</option>
+      <option value="warn" {% if status_filter == 'warn' %}selected{% endif %}>{% bi "تحتاج متابعة" "Needs follow-up" %}</option>
+      <option value="bad" {% if status_filter == 'bad' %}selected{% endif %}>{% bi "تحتاج تدخلًا" "Needs action" %}</option>
+    </select>
+    <button type="submit" class="btn pri">{% bi "بحث" "Search" %}</button>
+  </form>
+
+  <div class="tw">
+    <table>
+      <thead>
+        <tr>
+          <th>{% bi "الوحدة" "Unit" %}</th>
+          <th>{% bi "النوع" "Type" %}</th>
+          <th>{% bi "السائق" "Driver" %}</th>
+          <th>{% bi "العداد (كم)" "Odometer (km)" %}</th>
+          <th>{% bi "الصيانة القادمة" "Next service" %}</th>
+          <th>{% bi "التراخيص والتأمين" "Documents" %}</th>
+          <th>{% bi "الحالة" "Status" %}</th>
+          <th>{% bi "إجراء" "Action" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for truck in trucks %}
+        <tr onclick="window.location='{% url 'fleet:detail' truck.pk %}'" style="cursor: pointer;">
+          <td>
+            <a href="{% url 'fleet:detail' truck.pk %}" style="text-decoration: underline;">
+              <b class="num">{{ truck.code }}</b>
+            </a><br>
+            <span class="mut">{{ truck.plate_number }} · {{ truck.model_name }}</span>
+          </td>
+          <td>
+            <span class="pill {% if truck.is_trailer %}warn{% else %}ok{% endif %}">
+              {% if truck.is_trailer %}{% bi "مقطورة" "Trailer" %}{% else %}{% bi "شاحنة" "Truck" %}{% endif %}
+            </span>
+          </td>
+          <td>{{ truck.driver.name|default:"—" }}</td>
+          <td class="num">{% if truck.current_odometer != None %}{{ truck.current_odometer|fmt_int }}{% else %}—{% endif %}</td>
+          <td class="num">{% if truck.next_service_odometer != None %}{{ truck.next_service_odometer|fmt_int }}{% else %}—{% endif %}</td>
+          <td>
+            {% if truck.doc_state == 'expired' %}
+              <span class="pill bad">{% bi "مستند منتهٍ" "Expired" %}</span>
+            {% elif truck.doc_state == 'expiring' %}
+              <span class="pill warn">{% bi "ينتهي قريباً" "Expiring soon" %}</span>
+            {% elif truck.license_expiry_date or truck.insurance_expiry_date %}
+              <span class="pill ok">{% bi "سارية" "Valid" %}</span>
+            {% else %}
+              <span class="mut">—</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="pill {{ truck.computed_status }}">
+              {% if truck.computed_status == 'bad' %}{% bi "تحتاج تدخلًا" "Needs action" %}
+              {% elif truck.computed_status == 'warn' %}{% bi "تحتاج متابعة" "Needs follow-up" %}
+              {% else %}{% bi "نشطة" "Active" %}{% endif %}
+            </span>
+          </td>
+          <td>
+            <a href="{% url 'fleet:detail' truck.pk %}" class="btn">{% bi "تعديل" "Edit" %}</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="8" class="mut" style="padding: 20px 18px; white-space: normal;">
+            {% bi "لا توجد وحدات مسجلة بعد." "No units registered yet." %}
+            <button type="button" class="btn pri" data-drawer="drawer-truck" style="margin-inline-start: 10px;">+ {% bi "إضافة أول وحدة" "Add first unit" %}</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="shade" id="fleet-shade" style="display: none;"></div>
+
+<section class="dr" id="drawer-truck" role="dialog" aria-modal="true" aria-label="{% bi 'إضافة وحدة جديدة' 'Add new unit' %}">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+    <h2>{% bi "إضافة شاحنة أو مقطورة" "Add Truck or Trailer" %}</h2>
+    <button type="button" class="btn" data-close-drawer>{% bi "إغلاق" "Close" %} ✕</button>
+  </div>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="form_action" value="create_truck">
+    <div class="fg">
+      {% for field in truck_form %}
+      <div class="fl {% if field.name == 'driver' or field.name == 'model_name' or field.name == 'insurance_company' %}full{% endif %}" data-field-wrap="{{ field.name }}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn pri">{% bi "حفظ الوحدة" "Save unit" %}</button>
+    </div>
+  </form>
+</section>
+
+<section class="dr" id="drawer-driver" role="dialog" aria-modal="true" aria-label="{% bi 'إضافة سائق جديد' 'Add new driver' %}">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+    <h2>{% bi "إضافة سائق جديد" "Add new driver" %}</h2>
+    <button type="button" class="btn" data-close-drawer>{% bi "إغلاق" "Close" %} ✕</button>
+  </div>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="form_action" value="create_driver">
+    <div class="fg">
+      {% for field in driver_form %}
+      <div class="fl {% if field.name == 'name' %}full{% endif %}">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+        {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="acts">
+      <button type="submit" class="btn pri">{% bi "حفظ السائق" "Save driver" %}</button>
+    </div>
+  </form>
+</section>
+
+<section class="dr" id="drawer-import" role="dialog" aria-modal="true" aria-label="{% bi 'استيراد من إكسل' 'Import from Excel' %}">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+    <h2>{% bi "استيراد من" "Import from" %} <bdi>Excel</bdi></h2>
+    <button type="button" class="btn" data-close-drawer>{% bi "إغلاق" "Close" %} ✕</button>
+  </div>
+  <p class="mut" style="margin-bottom: 12px;">
+    {% bi "حمّل النموذج القياسي واملأ بيانات الشاحنات والسائقين ثم ارفعه هنا." "Download the standard template, fill your trucks & drivers, and upload it here." %}
+  </p>
+  <a href="{% url 'fleet:import_template' %}" class="btn" style="margin-bottom: 16px;">⬇ {% bi "تحميل النموذج الجاهز" "Download template" %}</a>
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <input type="hidden" name="form_action" value="import_excel">
+    <div class="fl" style="margin-bottom: 14px;">
+      <span>{% bi "ملف" "File" %} (<bdi>.xlsx</bdi>)</span>
+      <div class="file-picker">
+        <label class="btn" for="id_excel_file">{% bi "اختر ملفاً" "Choose file" %}</label>
+        <span class="file-name" id="excel-file-name">{% bi "لم يتم اختيار ملف" "No file chosen" %}</span>
+        <input id="id_excel_file" type="file" name="excel_file" accept=".xlsx" hidden required>
+      </div>
+    </div>
+    <button type="submit" class="btn pri">{% bi "رفع واستيراد الشاحنات" "Upload & Import" %}</button>
+  </form>
+</section>
+
+<script>
+  (function () {
+    var shade = document.getElementById("fleet-shade");
+    function closeAll() {
+      shade.style.display = "none";
+      document.querySelectorAll(".dr.open").forEach(function (d) { d.classList.remove("open"); });
+    }
+    document.querySelectorAll("[data-drawer]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        closeAll();
+        var el = document.getElementById(btn.getAttribute("data-drawer"));
+        if (el) { shade.style.display = "block"; el.classList.add("open"); }
+      });
+    });
+    document.querySelectorAll("[data-close-drawer]").forEach(function (b) {
+      b.addEventListener("click", closeAll);
+    });
+    shade.addEventListener("click", closeAll);
+    var finp = document.getElementById("id_excel_file");
+    var fname = document.getElementById("excel-file-name");
+    if (finp && fname) {
+      finp.addEventListener("change", function () {
+        fname.textContent = finp.files.length ? finp.files[0].name : "{% bi 'لم يتم اختيار ملف' 'No file chosen' %}";
+      });
+    }
+    var ut = document.getElementById("id_unit_type");
+    var trailerHidden = ["tank_capacity_liters", "usual_km_per_liter", "current_odometer", "next_service_odometer"];
+    function toggleTrailerFields() {
+      if (!ut) return;
+      var isTrailer = ut.value === "trailer";
+      trailerHidden.forEach(function (f) {
+        var wrap = document.querySelector('[data-field-wrap="' + f + '"]');
+        if (wrap) wrap.style.display = isTrailer ? "none" : "grid";
+      });
+    }
+    if (ut) {
+      ut.addEventListener("change", toggleTrailerFields);
+      toggleTrailerFields();
+    }
+  })();
+</script>
+{% endblock %}
