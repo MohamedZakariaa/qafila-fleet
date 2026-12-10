@@ -94,12 +94,13 @@ def create_fuel_record(
 
     cur_odo = truck.current_odometer or 0
     tank_cap = truck.tank_capacity_liters or 600
-    if odometer_km < cur_odo:
-        raise ValidationError(f"قراءة العداد ({odometer_km}) أقل من آخر قراءة معتمدة ({cur_odo}).")
-    if liters <= 0 or liters > tank_cap:
-        raise ValidationError(f"كمية الوقود يجب أن تكون بين 1 و {tank_cap} لتر.")
+    if liters <= 0:
+        raise ValidationError("كمية الوقود يجب أن تكون أكبر من صفر.")
     if amount <= 0:
         raise ValidationError("قيمة التفويلة يجب أن تكون أكبر من صفر.")
+
+    rollback_warning = odometer_km < cur_odo
+    over_tank_warning = liters > tank_cap
 
     payload = {
         "truck_id": truck.pk,
@@ -110,6 +111,8 @@ def create_fuel_record(
         "fill_type": fill_type,
         "vendor_name": vendor_name,
         "note": note,
+        "odometer_rollback_warning": rollback_warning,
+        "over_tank_warning": over_tank_warning,
     }
     record = FuelRecord.unscoped_objects.create(
         company=company,
@@ -159,14 +162,14 @@ def create_odometer_reading(
     _validate_truck_tenant(truck, company)
 
     cur_odo = truck.current_odometer or 0
-    if odometer_km < cur_odo:
-        raise ValidationError(f"قراءة العداد ({odometer_km}) أقل من آخر قراءة معتمدة ({cur_odo}).")
+    rollback_warning = odometer_km < cur_odo
 
     payload = {
         "truck_id": truck.pk,
         "reading_date": str(reading_date),
         "odometer_km": odometer_km,
         "note": note,
+        "odometer_rollback_warning": rollback_warning,
     }
     reading = OdometerReading.unscoped_objects.create(
         company=company,
@@ -391,13 +394,64 @@ def reverse_entry(
         raise ValidationError("هذه الحركة معكوسة بالفعل.")
 
     old_status = entry.status
+    now = timezone.now()
     entry.status = AppendOnlyEventModel.Status.REVERSED
     entry.reviewed_by = actor
-    entry.reviewed_at = timezone.now()
+    entry.reviewed_at = now
     entry.reversal_reason = reason.strip()
     entry.save(
         update_fields=["status", "reviewed_by", "reviewed_at", "reversal_reason", "updated_at"]
     )
+
+    reversal_id: int | None = None
+    if old_status == AppendOnlyEventModel.Status.APPROVED:
+        reversal_kwargs: dict[str, Any] = {
+            "company": company,
+            "status": AppendOnlyEventModel.Status.REVERSED,
+            "source": entry.source,
+            "original_payload": {"reversed_of_id": entry.pk, "reason": reason.strip()},
+            "created_by": actor,
+            "reviewed_by": actor,
+            "reviewed_at": now,
+            "reversed_of": entry,
+            "reversal_reason": reason.strip(),
+        }
+        if isinstance(entry, FuelRecord):
+            reversal_kwargs.update(
+                truck=entry.truck,
+                fill_date=entry.fill_date,
+                odometer_km=entry.odometer_km,
+                liters=-entry.liters,
+                amount=-entry.amount,
+                fill_type=entry.fill_type,
+                vendor_name=entry.vendor_name,
+            )
+        elif isinstance(entry, OdometerReading):
+            reversal_kwargs.update(
+                truck=entry.truck,
+                reading_date=entry.reading_date,
+                odometer_km=entry.odometer_km,
+            )
+        elif isinstance(entry, Expense):
+            reversal_kwargs.update(
+                truck=entry.truck,
+                expense_date=entry.expense_date,
+                department=entry.department,
+                sub_category=entry.sub_category,
+                cost_bucket=entry.cost_bucket,
+                entry_direction=entry.entry_direction,
+                amount=-entry.amount,
+                vendor_name=entry.vendor_name,
+            )
+        elif isinstance(entry, RevenueEntry):
+            reversal_kwargs.update(
+                truck=entry.truck,
+                period_month=entry.period_month,
+                entry_date=entry.entry_date,
+                amount=-entry.amount,
+            )
+        rev_obj = model_cls.unscoped_objects.create(**reversal_kwargs)
+        reversal_id = rev_obj.pk
 
     log_action(
         company=company,
@@ -406,7 +460,7 @@ def reverse_entry(
         entity_type=model_cls.__name__,
         entity_id=str(entry.pk),
         old_values={"status": old_status},
-        new_values={"status": "reversed"},
+        new_values={"status": "reversed", "reversal_entry_id": reversal_id},
         reason=reason.strip(),
     )
     return entry

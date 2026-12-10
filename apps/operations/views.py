@@ -48,6 +48,16 @@ def operations_entry(request: HttpRequest) -> HttpResponse:
                         actor=request.user,
                         **fuel_form.cleaned_data,
                     )
+                    if rec.original_payload.get("odometer_rollback_warning"):
+                        messages.warning(
+                            request,
+                            "تنبيه: قراءة العداد أقل من آخر قراءة معتمدة (حُفظت كمسودة بأثر رجعي).",
+                        )
+                    if rec.original_payload.get("over_tank_warning"):
+                        messages.warning(
+                            request,
+                            "تنبيه: كمية الوقود أكبر من سعة خزان الشاحنة (حُفظت كمسودة للمراجعة).",
+                        )
                     messages.success(request, f"تم حفظ تفويلة الوقود كمسودة (#{rec.pk}).")
                     return redirect(f"{request.path}?type=fuel")
             elif entry_type == "odo":
@@ -58,6 +68,11 @@ def operations_entry(request: HttpRequest) -> HttpResponse:
                         actor=request.user,
                         **odo_form.cleaned_data,
                     )
+                    if rec.original_payload.get("odometer_rollback_warning"):
+                        messages.warning(
+                            request,
+                            "تنبيه: قراءة العداد أقل من آخر قراءة معتمدة (حُفظت كمسودة بأثر رجعي).",
+                        )
                     messages.success(request, f"تم حفظ قراءة العداد كمسودة (#{rec.pk}).")
                     return redirect(f"{request.path}?type=odo")
             else:

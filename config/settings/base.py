@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "apps.fleet",
     "apps.operations",
     "apps.maintenance",
+    "apps.alerts",
 ]
 
 MIDDLEWARE = [
@@ -87,7 +88,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "ar"
-TIME_ZONE = os.environ.get("TIME_ZONE", "Asia/Riyadh")
+TIME_ZONE = os.environ.get("TIME_ZONE", "Africa/Cairo")
 USE_I18N = True
 USE_TZ = True
 USE_THOUSAND_SEPARATOR = True

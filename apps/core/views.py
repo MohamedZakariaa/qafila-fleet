@@ -11,10 +11,11 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from apps.accounts.models import UserRole
+from apps.alerts.models import Alert
 from apps.core.context_processors import get_ui_lang
 from apps.core.demo_service import load_demo_data
 from apps.core.exports import build_xlsx_response
-from apps.core.kpi_service import compute_fleet_kpis
+from apps.core.kpi_service import compute_data_quality, compute_fleet_kpis
 from apps.core.models import AppendOnlyEventModel
 from apps.core.permissions import require_roles
 from apps.fleet.models import Truck
@@ -182,4 +183,40 @@ def management_export(request: HttpRequest) -> HttpResponse:
         filename=f"fleet-overview-{request.tenant.slug}.xlsx",
         sheets=[("Fleet Overview" if is_en else "ملخص الأسطول", truck_headers, truck_rows)],
         rtl=not is_en,
+    )
+
+
+@require_roles(UserRole.REVIEWER, UserRole.OWNER)
+def data_quality_view(request: HttpRequest) -> HttpResponse:
+    """Data Quality report (missing readings, missing docs, odometer rollbacks)."""
+    dq = compute_data_quality(company=request.tenant)
+    return render(
+        request,
+        "core/data_quality.html",
+        {
+            "active_nav": "quality",
+            "dq": dq,
+        },
+    )
+
+
+@require_roles(UserRole.REVIEWER, UserRole.OWNER)
+def daily_report_view(request: HttpRequest) -> HttpResponse:
+    """Daily Owner Summary Report."""
+    today = timezone.localdate()
+    kpi_today = compute_fleet_kpis(company=request.tenant, start_date=today, end_date=today)
+    dq = compute_data_quality(company=request.tenant)
+    open_alerts = Alert.objects.for_tenant(request.tenant).filter(status=Alert.Status.OPEN)
+    total_exposure = sum((a.exposure_amount for a in open_alerts), 0)
+    return render(
+        request,
+        "core/daily_report.html",
+        {
+            "active_nav": "daily_report",
+            "today": today,
+            "kpi": kpi_today,
+            "dq": dq,
+            "open_alerts_count": open_alerts.count(),
+            "total_exposure": total_exposure,
+        },
     )

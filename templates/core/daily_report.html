@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "التقرير اليومي — مركز تحكم الأسطول" "Daily Report — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "التقرير اليومي للمالك" "Daily Owner Summary" %}{% endblock %}
+{% block page_subtitle %}{{ today|ar_date:ui_lang }} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="kpis">
+  <div class="card kpi {% if open_alerts_count > 0 %}r{% else %}g{% endif %}">
+    <span>{% bi "تنبيهات مفتوحة" "Open Alerts" %}</span>
+    <strong class="num">{{ open_alerts_count|fmt_int }}</strong>
+    <em>{% bi "أثر مالي:" "Exposure:" %} <bdi class="num">{{ total_exposure|fmt_dec }}</bdi> {% bi "ج.م" "EGP" %}</em>
+  </div>
+  <div class="card kpi">
+    <span>{% bi "تكلفة تشغيل اليوم" "Today's OC" %}</span>
+    <strong class="num">{{ kpi.pnl.oc|fmt_dec }}</strong>
+    <em>{% bi "ج.م" "EGP" %}</em>
+  </div>
+  <div class="card kpi">
+    <span>{% bi "صيانة ومخازن اليوم" "Today's Maintenance" %}</span>
+    <strong class="num">{{ kpi.pnl.maintenance|fmt_dec }}</strong>
+    <em>{% bi "ج.م" "EGP" %}</em>
+  </div>
+  <div class="card kpi {% if dq.completeness_pct >= 80 %}g{% else %}a{% endif %}">
+    <span>{% bi "اكتمال المستندات" "Document Completeness" %}</span>
+    <strong class="num">{{ dq.completeness_pct }}%</strong>
+    <em>{{ dq.missing_docs|length|fmt_int }} {% bi "بدون مستند" "missing docs" %}</em>
+  </div>
+</div>
+
+<div class="cols">
+  <section class="card pad">
+    <h2 style="margin-bottom: 10px;">{% bi "ملخص اليوم المعتمد" "Approved Today Summary" %}</h2>
+    <div class="dk">
+      <div>
+        <small>{% bi "الإيراد المسجل اليوم" "Today Revenue" %}</small>
+        <b class="num">{{ kpi.pnl.revenue|fmt_dec }} {% bi "ج.م" "EGP" %}</b>
+      </div>
+      <div>
+        <small>{% bi "الهامش المبدئي اليوم" "Preliminary Margin" %}</small>
+        <b class="num">{{ kpi.pnl.net_profit|fmt_dec }} {% bi "ج.م" "EGP" %}</b>
+      </div>
+      <div>
+        <small>{% bi "شاحنات بلا قراءة عداد" "Stale Odometer" %}</small>
+        <b class="num">{{ dq.stale_trucks|length|fmt_int }}</b>
+      </div>
+      <div>
+        <small>{% bi "تراجع قراءة عداد" "Odometer Rollbacks" %}</small>
+        <b class="num">{{ dq.rollbacks|length|fmt_int }}</b>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 10px;">{% bi "إجراءات سريعة" "Quick Actions" %}</h2>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <a href="{% url 'alerts:center' %}" class="btn pri">{% bi "مركز الإجراءات" "Action Center" %}</a>
+      <a href="{% url 'core:data_quality' %}" class="btn">{% bi "جودة البيانات" "Data Quality" %}</a>
+      <a href="{% url 'operations:review' %}" class="btn">{% bi "المراجعة والاعتماد" "Review" %}</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

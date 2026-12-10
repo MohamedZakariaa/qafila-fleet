@@ -93,4 +93,71 @@
     </form>
   </section>
 </div>
+
+<div class="cols2" style="margin-top: 14px;">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "خطط الصيانة الدورية" "Preventive Maintenance Plans" %}</h2>
+      <small>{% bi "متابعة كل نوع صيانة حسب الفاصل الكيلومتري" "Per-service interval tracking" %}</small>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>{% bi "الشاحنة" "Truck" %}</th>
+            <th>{% bi "نوع الصيانة" "Service Type" %}</th>
+            <th>{% bi "كل (كم)" "Interval" %}</th>
+            <th>{% bi "آخر تنفيذ" "Last Odo" %}</th>
+            <th>{% bi "الموعد القادم" "Next Due" %}</th>
+            <th>{% bi "المتبقي" "Remaining" %}</th>
+            <th>{% bi "الحالة" "Status" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in plans %}
+          <tr>
+            <td><b class="num">{{ p.truck.code }}</b></td>
+            <td>{{ p.service_type }}</td>
+            <td class="num">{{ p.interval_km|fmt_int }}</td>
+            <td class="num">{{ p.last_service_odometer|fmt_int }}</td>
+            <td class="num">{{ p.next_due_odometer|fmt_int }}</td>
+            <td class="num">{{ p.remaining_km|fmt_int }}</td>
+            <td>
+              <span class="pill {% if p.computed_status == 'overdue' %}bad{% elif p.computed_status == 'due_soon' %}warn{% else %}ok{% endif %}">
+                {% if p.computed_status == 'overdue' %}{% bi "متأخرة" "Overdue" %}
+                {% elif p.computed_status == 'due_soon' %}{% bi "قريبة" "Due soon" %}
+                {% else %}{% bi "ضمن الجدول" "On schedule" %}{% endif %}
+              </span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="mut">{% bi "لا توجد خطط صيانة مسجلة بعد." "No maintenance plans yet." %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card pad">
+    <h2 style="margin-bottom: 12px;">{% bi "إضافة خطة صيانة" "Add Maintenance Plan" %}</h2>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="form_action" value="create_plan">
+      <div class="fg">
+        {% for field in plan_form %}
+        <div class="fl {% if field.name == 'truck' %}full{% endif %}">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<small style="color: var(--red);">{{ field.errors.0 }}</small>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="acts">
+        <button type="submit" class="btn pri">{% bi "حفظ الخطة" "Save plan" %}</button>
+      </div>
+    </form>
+  </section>
+</div>
 {% endblock %}

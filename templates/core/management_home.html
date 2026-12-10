@@ -69,8 +69,8 @@
 <section class="card pad" style="margin-bottom: 14px;">
   <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
     <div>
-      <h2>{% bi "شلال الربحية ونسب التحكم" "P&L Waterfall & Ratio Controls" %}</h2>
-      <small class="mut">{% bi "محسوب على الحركات المعتمدة فقط بعد خصم المرتجعات — هامش نقدي تشغيلي" "Computed from approved events only net of returns — cash-basis margin" %}</small>
+      <h2>{% bi "شلال الربحية المبدئي ونسب التحكم" "Preliminary P&L Waterfall & Ratio Controls" %}</h2>
+      <small class="mut">{% bi "مؤشر مبدئي على الحركات المعتمدة فقط بعد خصم المرتجعات — هامش نقدي تشغيلي (يستبعد الإهلاك والضرائب)" "Preliminary cash-basis operational margin from approved events only (excludes depreciation & tax)" %}</small>
     </div>
     {% if not kpi.pnl.has_revenue %}
       <span class="pill warn">{% bi "لا يوجد إيراد مسجل للفترة" "No revenue recorded for period" %}</span>

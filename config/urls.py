@@ -12,6 +12,7 @@ urlpatterns = [
     path("fleet/", include("apps.fleet.urls")),
     path("ops/", include("apps.operations.urls")),
     path("maintenance/", include("apps.maintenance.urls")),
+    path("alerts/", include("apps.alerts.urls")),
     path("", include("apps.core.urls")),
 ]
 

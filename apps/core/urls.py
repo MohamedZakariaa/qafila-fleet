@@ -3,7 +3,9 @@
 from django.urls import path
 
 from apps.core.views import (
+    daily_report_view,
     dashboard_redirect,
+    data_quality_view,
     health_check,
     load_demo_view,
     management_export,
@@ -22,4 +24,6 @@ urlpatterns = [
     path("management/", management_home, name="management_home"),
     path("management/demo/", load_demo_view, name="load_demo"),
     path("management/export/", management_export, name="management_export"),
+    path("quality/", data_quality_view, name="data_quality"),
+    path("reports/daily/", daily_report_view, name="daily_report"),
 ]

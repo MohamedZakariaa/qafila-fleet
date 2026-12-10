@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "جودة البيانات — مركز تحكم الأسطول" "Data Quality — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "تقرير جودة البيانات" "Data Quality Report" %}{% endblock %}
+{% block page_subtitle %}{% bi "اعرف ما ينقص البيانات قبل الاعتماد على التقارير" "Check missing readings, missing receipts, and odometer rollbacks" %} — {{ request.tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="kpis">
+  <div class="card kpi {% if dq.stale_trucks %}a{% endif %}">
+    <span>{% bi "شاحنات بلا تحديث حديث" "Trucks without recent reading" %}</span>
+    <strong class="num">{{ dq.stale_trucks|length|fmt_int }}</strong>
+    <em>{% bi "عتبة الغياب:" "Threshold:" %} <bdi class="num">{{ dq.days_threshold }}</bdi> {% bi "أيام" "days" %}</em>
+  </div>
+  <div class="card kpi {% if dq.missing_docs %}r{% endif %}">
+    <span>{% bi "حركات بدون مستند" "Entries missing document" %}</span>
+    <strong class="num">{{ dq.missing_docs|length|fmt_int }}</strong>
+    <em>{% bi "من إجمالي" "out of" %} <bdi class="num">{{ dq.total_docs_checked|fmt_int }}</bdi></em>
+  </div>
+  <div class="card kpi {% if dq.rollbacks %}r{% endif %}">
+    <span>{% bi "تراجع قراءة عداد" "Odometer rollbacks" %}</span>
+    <strong class="num">{{ dq.rollbacks|length|fmt_int }}</strong>
+    <em>{% bi "مسودات بأثر رجعي" "retroactive drafts" %}</em>
+  </div>
+  <div class="card kpi {% if dq.completeness_pct >= 80 %}g{% else %}a{% endif %}">
+    <span>{% bi "نسبة اكتمال المستندات" "Document completeness" %}</span>
+    <strong class="num">{{ dq.completeness_pct }}%</strong>
+    <em>{{ request.tenant.name }}</em>
+  </div>
+</div>
+
+<div class="cols">
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "حركات بدون مستند مؤيد" "Entries missing supporting document" %}</h2>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>{% bi "الرقم" "ID" %}</th>
+            <th>{% bi "الشاحنة" "Truck" %}</th>
+            <th>{% bi "النوع" "Type" %}</th>
+            <th>{% bi "التاريخ" "Date" %}</th>
+            <th>{% bi "القيمة" "Amount" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in dq.missing_docs %}
+          <tr>
+            <td class="num">#{{ m.id }}</td>
+            <td><b class="num">{{ m.truck.code }}</b></td>
+            <td>{{ m.type }}</td>
+            <td>{{ m.date|ar_date:ui_lang }}</td>
+            <td class="num">{{ m.amount|fmt_dec }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="mut">{% bi "جميع الحركات مكتملة المستندات." "All entries have documents." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card" style="padding-bottom: 6px;">
+    <div class="h">
+      <h2>{% bi "شاحنات بلا قراءة عداد حديثة" "Stale odometer trucks" %}</h2>
+    </div>
+    <div>
+      {% for s in dq.stale_trucks %}
+      <div class="row">
+        <span class="sev"></span>
+        <div>
+          <b><span class="num">{{ s.truck.code }}</span> — {{ s.truck.driver.name|default:s.truck.plate_number }}</b>
+          <small>
+            {% if s.days_missing != None %}
+              {% bi "منذ" "Missing for" %} <bdi class="num">{{ s.days_missing }}</bdi> {% bi "أيام" "days" %}
+            {% else %}
+              {% bi "لم تُسجّل أي قراءة بعد" "No readings recorded yet" %}
+            {% endif %}
+          </small>
+        </div>
+        <a href="{% url 'core:operations_home' %}?type=odo" class="btn pri">{% bi "سجّل قراءة" "Log reading" %}</a>
+      </div>
+      {% empty %}
+      <p class="mut" style="padding: 16px 18px;">{% bi "جميع الشاحنات محدّثة." "All trucks are up to date." %}</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -86,6 +86,14 @@ class AppendOnlyEventModel(TenantScopedModel):
         related_name="%(app_label)s_%(class)s_reviewed",
     )
     reviewed_at = models.DateTimeField("تاريخ المراجعة", null=True, blank=True)
+    reversed_of = models.ForeignKey(
+        "self",
+        verbose_name="قيد عكسي لـ",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reversal_entries",
+    )
     reversal_reason = models.TextField("سبب العكس/التعديل", blank=True)
 
     class Meta:

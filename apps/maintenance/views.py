@@ -10,35 +10,62 @@ from apps.core.context_processors import get_ui_lang
 from apps.core.exports import build_xlsx_response
 from apps.core.permissions import require_roles
 from apps.fleet.models import Truck
-from apps.maintenance.forms import MaintenanceForm
-from apps.maintenance.models import MaintenanceRecord
-from apps.maintenance.services import log_maintenance_service
+from apps.maintenance.forms import MaintenanceForm, MaintenancePlanForm
+from apps.maintenance.models import MaintenancePlan, MaintenanceRecord
+from apps.maintenance.services import create_maintenance_plan, log_maintenance_service
 
 
 @require_roles(UserRole.DATA_ENTRY, UserRole.REVIEWER, UserRole.OWNER)
 def maintenance_list(request: HttpRequest) -> HttpResponse:
-    """Display truck maintenance schedule and handle new maintenance logging."""
+    """Display truck maintenance schedule, plans, and service logging."""
     form = MaintenanceForm(company=request.tenant)
+    plan_form = MaintenancePlanForm(company=request.tenant)
 
     if request.method == "POST":
-        form = MaintenanceForm(request.POST, company=request.tenant)
-        if form.is_valid():
-            try:
-                rec = log_maintenance_service(
-                    company=request.tenant,
-                    actor=request.user,
-                    **form.cleaned_data,
-                )
-                messages.success(
-                    request,
-                    (
-                        f"تم تسجيل صيانة الشاحنة {rec.truck.code}. "
-                        f"الموعد القادم: {rec.next_due_odometer:,} كم."
-                    ),
-                )
-                return redirect("maintenance:list")
-            except ValidationError as exc:
-                messages.error(request, "; ".join(exc.messages))
+        if request.POST.get("form_action") == "create_plan":
+            plan_form = MaintenancePlanForm(request.POST, company=request.tenant)
+            if plan_form.is_valid():
+                try:
+                    plan = create_maintenance_plan(
+                        company=request.tenant,
+                        actor=request.user,
+                        **plan_form.cleaned_data,
+                    )
+                    messages.success(
+                        request,
+                        f"تمت إضافة خطة صيانة ({plan.service_type}) للشاحنة {plan.truck.code}.",
+                    )
+                    return redirect("maintenance:list")
+                except ValidationError as exc:
+                    messages.error(request, "; ".join(exc.messages))
+        else:
+            form = MaintenanceForm(request.POST, company=request.tenant)
+            if form.is_valid():
+                try:
+                    rec = log_maintenance_service(
+                        company=request.tenant,
+                        actor=request.user,
+                        **form.cleaned_data,
+                    )
+                    messages.success(
+                        request,
+                        (
+                            f"تم تسجيل صيانة الشاحنة {rec.truck.code}. "
+                            f"الموعد القادم: {rec.next_due_odometer:,} كم."
+                        ),
+                    )
+                    return redirect("maintenance:list")
+                except ValidationError as exc:
+                    messages.error(request, "; ".join(exc.messages))
+
+    warning_buffer = request.tenant.get_int_setting("maintenance_km_warning_buffer", 1000)
+    plans = list(
+        MaintenancePlan.objects.for_tenant(request.tenant)
+        .filter(is_active=True)
+        .select_related("truck")
+    )
+    for p in plans:
+        p.computed_status = p.plan_status(warning_buffer_km=warning_buffer)
 
     trucks = sorted(
         (
@@ -65,7 +92,9 @@ def maintenance_list(request: HttpRequest) -> HttpResponse:
             "near_count": near_count,
             "ok_count": ok_count,
             "recent_records": recent_records,
+            "plans": plans,
             "form": form,
+            "plan_form": plan_form,
         },
     )
 

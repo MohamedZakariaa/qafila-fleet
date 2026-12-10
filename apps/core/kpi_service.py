@@ -449,3 +449,115 @@ def compute_fleet_kpis(
         "truck_metrics": truck_metrics,
         "alerts": alerts,
     }
+
+
+def compute_data_quality(*, company: Company) -> dict[str, Any]:
+    """Compute tenant-scoped Data Quality report (missing readings, missing docs, rollbacks)."""
+    today = timezone.localdate()
+    days_threshold = company.get_int_setting("missing_data_days_threshold", 2)
+    cutoff = today - timedelta(days=days_threshold)
+
+    trucks = list(Truck.objects.for_tenant(company).filter(unit_type=Truck.UnitType.TRUCK))
+    stale_trucks: list[dict[str, Any]] = []
+    for truck in trucks:
+        last_odo = (
+            OdometerReading.objects.for_tenant(company)
+            .filter(truck=truck)
+            .exclude(status=AppendOnlyEventModel.Status.REVERSED)
+            .order_by("-reading_date")
+            .values_list("reading_date", flat=True)
+            .first()
+        )
+        last_fuel = (
+            FuelRecord.objects.for_tenant(company)
+            .filter(truck=truck)
+            .exclude(status=AppendOnlyEventModel.Status.REVERSED)
+            .order_by("-fill_date")
+            .values_list("fill_date", flat=True)
+            .first()
+        )
+        dates = [d for d in (last_odo, last_fuel) if d is not None]
+        if not dates:
+            stale_trucks.append({"truck": truck, "days_missing": None, "last_date": None})
+        else:
+            last_dt = max(dates)
+            if last_dt <= cutoff:
+                stale_trucks.append(
+                    {
+                        "truck": truck,
+                        "days_missing": (today - last_dt).days,
+                        "last_date": last_dt,
+                    }
+                )
+
+    fuels = list(
+        FuelRecord.objects.for_tenant(company)
+        .exclude(status=AppendOnlyEventModel.Status.REVERSED)
+        .select_related("truck")
+    )
+    exps = list(
+        Expense.objects.for_tenant(company)
+        .exclude(status=AppendOnlyEventModel.Status.REVERSED)
+        .select_related("truck")
+    )
+    odos = list(
+        OdometerReading.objects.for_tenant(company)
+        .exclude(status=AppendOnlyEventModel.Status.REVERSED)
+        .select_related("truck")
+    )
+
+    missing_docs = [
+        {
+            "type": "تفويلة وقود",
+            "id": f.pk,
+            "truck": f.truck,
+            "date": f.fill_date,
+            "amount": f.amount,
+        }
+        for f in fuels
+        if not f.attachment
+    ] + [
+        {"type": "مصروف", "id": e.pk, "truck": e.truck, "date": e.expense_date, "amount": e.amount}
+        for e in exps
+        if not e.attachment
+    ]
+
+    rollbacks = [
+        {
+            "type": "تفويلة وقود",
+            "id": f.pk,
+            "truck": f.truck,
+            "date": f.fill_date,
+            "odo": f.odometer_km,
+        }
+        for f in fuels
+        if isinstance(f.original_payload, dict)
+        and f.original_payload.get("odometer_rollback_warning")
+    ] + [
+        {
+            "type": "قراءة عداد",
+            "id": o.pk,
+            "truck": o.truck,
+            "date": o.reading_date,
+            "odo": o.odometer_km,
+        }
+        for o in odos
+        if isinstance(o.original_payload, dict)
+        and o.original_payload.get("odometer_rollback_warning")
+    ]
+
+    total_docs_checked = len(fuels) + len(exps)
+    completeness_pct = (
+        int(round(((total_docs_checked - len(missing_docs)) / total_docs_checked) * 100))
+        if total_docs_checked > 0
+        else 100
+    )
+
+    return {
+        "days_threshold": days_threshold,
+        "stale_trucks": stale_trucks,
+        "missing_docs": missing_docs,
+        "rollbacks": rollbacks,
+        "completeness_pct": completeness_pct,
+        "total_docs_checked": total_docs_checked,
+    }

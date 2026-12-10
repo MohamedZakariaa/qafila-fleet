@@ -2,6 +2,7 @@
 
 from django.contrib import messages
 from django.contrib.auth.views import LoginView, LogoutView
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,11 +20,40 @@ from apps.accounts.services import (
 )
 from apps.core.permissions import require_roles
 
+_MAX_LOGIN_ATTEMPTS = 5
+_LOCKOUT_SECONDS = 15 * 60
+
 
 class ArabicLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = ArabicAuthenticationForm
     redirect_authenticated_user = True
+
+    def _lock_key(self, request: HttpRequest) -> str:
+        ip = request.META.get("REMOTE_ADDR", "unknown")
+        uname = request.POST.get("username", "").strip().lower()
+        return f"login_fail:{ip}:{uname}"
+
+    def post(self, request: HttpRequest, *args: object, **kwargs: object) -> HttpResponse:
+        key = self._lock_key(request)
+        if cache.get(key, 0) >= _MAX_LOGIN_ATTEMPTS:
+            form = self.get_form()
+            form.add_error(
+                None,
+                "تم تجاوز عدد محاولات الدخول الفاشلة. يرجى المحاولة بعد 15 دقيقة.",
+            )
+            return self.form_invalid(form)
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form: ArabicAuthenticationForm) -> HttpResponse:
+        cache.delete(self._lock_key(self.request))
+        return super().form_valid(form)
+
+    def form_invalid(self, form: ArabicAuthenticationForm) -> HttpResponse:
+        key = self._lock_key(self.request)
+        attempts = cache.get(key, 0) + 1
+        cache.set(key, attempts, timeout=_LOCKOUT_SECONDS)
+        return super().form_invalid(form)
 
 
 class ArabicLogoutView(LogoutView):

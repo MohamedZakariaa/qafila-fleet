@@ -11,8 +11,53 @@ from apps.audit.services import log_action
 from apps.core.models import AppendOnlyEventModel
 from apps.core.permissions import assert_user_role
 from apps.fleet.models import Truck
-from apps.maintenance.models import MaintenanceRecord
+from apps.maintenance.models import MaintenancePlan, MaintenanceRecord
 from apps.tenants.models import Company
+
+
+@transaction.atomic
+def create_maintenance_plan(
+    *,
+    company: Company,
+    actor: User,
+    truck: Truck,
+    service_type: str = MaintenanceRecord.ServiceType.PERIODIC,
+    interval_km: int = 10000,
+    last_service_odometer: int = 0,
+) -> MaintenancePlan:
+    """Create a preventive maintenance plan for a truck."""
+    assert_user_role(
+        actor,
+        [UserRole.DATA_ENTRY, UserRole.REVIEWER, UserRole.OWNER],
+        company=company,
+    )
+    if truck.company_id != company.pk:
+        raise ValueError("الشاحنة المحددة لا تنتمي لنفس الشركة.")
+    if interval_km <= 0:
+        raise ValidationError("فترة الصيانة بالكيلومتر يجب أن تكون أكبر من صفر.")
+
+    plan = MaintenancePlan.unscoped_objects.create(
+        company=company,
+        truck=truck,
+        service_type=service_type,
+        interval_km=interval_km,
+        last_service_odometer=last_service_odometer,
+    )
+    log_action(
+        company=company,
+        actor=actor,
+        action="maintenance_plan.created",
+        entity_type="MaintenancePlan",
+        entity_id=str(plan.pk),
+        new_values={
+            "truck_id": truck.pk,
+            "service_type": service_type,
+            "interval_km": interval_km,
+            "last_service_odometer": last_service_odometer,
+        },
+        reason=f"إنشاء خطة صيانة للشاحنة {truck.code}",
+    )
+    return plan
 
 
 @transaction.atomic
@@ -74,6 +119,13 @@ def log_maintenance_service(
     truck.current_odometer = max(truck.current_odometer or 0, odometer_km)
     truck.next_service_odometer = computed_next
     truck.save(update_fields=["current_odometer", "next_service_odometer", "updated_at"])
+
+    # Update matching active MaintenancePlan(s)
+    MaintenancePlan.objects.for_tenant(company).filter(
+        truck=truck,
+        service_type=service_type.strip(),
+        is_active=True,
+    ).update(last_service_odometer=odometer_km)
 
     log_action(
         company=company,

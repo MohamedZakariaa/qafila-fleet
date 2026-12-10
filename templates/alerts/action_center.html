@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load ui_i18n %}
+
+{% block title %}{% bi "مركز الإجراءات — مركز تحكم الأسطول" "Action Center — Fleet Control Center" %}{% endblock %}
+{% block page_title %}{% bi "مركز الإجراءات والتنبيهات" "Action Center & Alerts" %}{% endblock %}
+{% block page_subtitle %}{% bi "تنبيهات كشف التسرب والمراجعة مع تقييم السبب" "Cost-leak alerts with reviewer feedback tagging" %} — {{ request.tenant.name }}{% endblock %}
+{% block export_button %}
+  <form method="post" style="display: inline;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="run_rules">
+    <button type="submit" class="btn pri">{% bi "تشغيل فحص القواعد الآن" "Run Rules Now" %}</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<section class="card" style="padding-bottom: 6px;">
+  <form method="get" class="tools">
+    <select name="status" onchange="this.form.submit()">
+      <option value="open" {% if status_filter == 'open' %}selected{% endif %}>{% bi "مفتوحة" "Open" %}</option>
+      <option value="resolved" {% if status_filter == 'resolved' %}selected{% endif %}>{% bi "مُعالجة" "Resolved" %}</option>
+      <option value="dismissed" {% if status_filter == 'dismissed' %}selected{% endif %}>{% bi "مغلقة (كاذبة)" "Dismissed" %}</option>
+      <option value="all" {% if status_filter == 'all' %}selected{% endif %}>{% bi "الكل" "All" %}</option>
+    </select>
+  </form>
+
+  <div>
+    {% for a in alerts %}
+    <div class="row" style="grid-template-columns: 5px minmax(0, 1fr) auto;">
+      <span class="sev {% if a.severity == 'high' %}hi{% endif %}"></span>
+      <div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <b>{{ a.get_rule_display }}</b>
+          {% if a.truck %}<span class="pill ok num">{{ a.truck.code }}</span>{% endif %}
+          <span class="pill {% if a.severity == 'high' %}bad{% else %}warn{% endif %}">{{ a.get_severity_display }}</span>
+          {% if a.exposure_amount > 0 %}
+            <span class="pill warn num">{% bi "أثر مالي:" "Exposure:" %} {{ a.exposure_amount|fmt_dec }} {% bi "ج.م" "EGP" %}</span>
+          {% endif %}
+          {% if a.feedback %}
+            <span class="pill ok">{{ a.get_feedback_display }}</span>
+          {% endif %}
+        </div>
+        <div style="margin-top: 4px; font-size: 13px;">{{ a.why }}</div>
+        <small>{% bi "الإجراء المقترح:" "Suggested action:" %} {{ a.action_text }}</small>
+      </div>
+
+      <div>
+        {% if a.status == 'open' %}
+        <form method="post" style="display: flex; gap: 6px; flex-wrap: wrap;">
+          {% csrf_token %}
+          <input type="hidden" name="alert_id" value="{{ a.pk }}">
+          <button type="submit" name="feedback" value="true_positive" class="btn pri">{% bi "حقيقي" "True" %}</button>
+          <button type="submit" name="feedback" value="known_reason" class="btn">{% bi "سبب معروف" "Known" %}</button>
+          <button type="submit" name="feedback" value="false_positive" class="btn dng">{% bi "كاذب" "False" %}</button>
+        </form>
+        {% else %}
+          <span class="mut">{{ a.get_status_display }}</span>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <p class="mut" style="padding: 20px 18px;">
+      {% bi "لا توجد تنبيهات في هذا التصنيف. اضغط على «تشغيل فحص القواعد الآن» لتقييم البيانات." "No alerts in this view. Click Run Rules Now to evaluate." %}
+    </p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

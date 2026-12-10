@@ -70,6 +70,9 @@ class OdometerReading(AppendOnlyEventModel):
         verbose_name = "قراءة عداد"
         verbose_name_plural = "قراءات العداد"
         ordering = ["-reading_date", "-id"]
+        indexes = [
+            models.Index(fields=["company", "status", "reading_date"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.truck.code} — {self.odometer_km} كم"
@@ -111,6 +114,9 @@ class FuelRecord(AppendOnlyEventModel):
         verbose_name = "تفويلة وقود"
         verbose_name_plural = "سجلات الوقود"
         ordering = ["-fill_date", "-id"]
+        indexes = [
+            models.Index(fields=["company", "status", "fill_date"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.truck.code} — {self.liters} لتر"
@@ -184,6 +190,9 @@ class Expense(AppendOnlyEventModel):
         verbose_name = "مصروف"
         verbose_name_plural = "المصروفات"
         ordering = ["-expense_date", "-id"]
+        indexes = [
+            models.Index(fields=["company", "status", "expense_date"]),
+        ]
 
     def __str__(self) -> str:
         return f"{self.truck.code} — {self.get_department_display()} ({self.amount})"
@@ -209,6 +218,9 @@ class RevenueEntry(AppendOnlyEventModel):
         verbose_name = "إيراد"
         verbose_name_plural = "الإيرادات"
         ordering = ["-entry_date", "-id"]
+        indexes = [
+            models.Index(fields=["company", "status", "entry_date"]),
+        ]
 
     def __str__(self) -> str:
         target = self.truck.code if self.truck_id else "الأسطول بالكامل"
